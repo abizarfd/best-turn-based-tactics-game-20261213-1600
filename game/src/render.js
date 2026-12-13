@@ -831,9 +831,9 @@ function drawBackdrop(ctx, time) {
   }
   // moon
   ctx.fillStyle = '#f7ead0';
-  ctx.beginPath(); ctx.arc(1130, 105, 42, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(1206, 74, 34, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = 'rgba(13,33,56,0.85)';
-  ctx.beginPath(); ctx.arc(1112, 92, 38, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(1190, 63, 30, 0, Math.PI * 2); ctx.fill();
   // sea swells
   ctx.strokeStyle = 'rgba(170,230,240,0.35)';
   ctx.lineWidth = 2.6;
