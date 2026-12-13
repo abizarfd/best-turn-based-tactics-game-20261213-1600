@@ -82,5 +82,6 @@ export function attachInput(canvas, ui, intents) {
     else if (lower === 'f') intents.onAction('ability');
     else if (lower === 'r') intents.onAction('heal');
     else if (lower === 'x') intents.onAction('wait');
+    else if (lower === 'v') intents.onAction('danger');
   });
 }

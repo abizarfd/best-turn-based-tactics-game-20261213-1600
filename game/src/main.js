@@ -291,14 +291,14 @@ function refreshActions() {
         : []),
       { id: 'wait', label: 'Wait (X)', enabled: true },
       { id: 'end-turn', label: `End Turn (E) · ${heroesLeft} left`, primary: true, enabled: true },
-      { id: 'help', label: '?  Help (H)', enabled: true },
+      { id: 'danger', label: ui.showDanger ? '◆ Danger Zone ON (V)' : '◇ Danger Zone (V)', enabled: true },
     ];
     return;
   }
   ui.actions = [
     { id: 'next-hero', label: 'Tab · Next Hero', enabled: heroesLeft > 0 },
     { id: 'end-turn', label: `End Turn (E) · ${heroesLeft} left`, primary: true, enabled: true },
-    { id: 'help', label: '?  Help (H)', enabled: true },
+    { id: 'danger', label: ui.showDanger ? '◆ Danger Zone ON (V)' : '◇ Danger Zone (V)', enabled: true },
     { id: 'pause', label: '❚❚ Pause (Esc)', enabled: true },
   ];
 }
@@ -758,6 +758,15 @@ function onAction(id) {
       if (ui.battle) ui.hint = nowMuted ? 'Sound muted (M to unmute).' : 'Sound on.';
       break;
     }
+    case 'danger':
+      ui.showDanger = !ui.showDanger;
+      if (ui.battle) {
+        ui.hint = ui.showDanger
+          ? 'Danger zone ON: purple tiles are where the tide-crew can strike next phase. V hides it.'
+          : 'Danger zone off. Press V to see where foes can strike.';
+      }
+      refreshActions();
+      break;
     case 'next-hero': onNextHero(); break;
     case 'attack': if (selected() && !busy) beginTargeting('target'); break;
     case 'ability': if (selected() && !busy && selected().cooldown === 0) beginTargeting('ability'); break;
@@ -801,9 +810,9 @@ function stageShot(name) {
     };
     place('sari', 5, 4);
     place('bimo', 6, 3, 24);
-    const laras = place('laras', 3, 2); // on the signal hill: range 2-4
+    const laras = place('laras', 4, 2); // on the signal hill: range 2-4
     place('tejo', 6, 5, 15);
-    place('wraith', 8, 1, 9);
+    place('wraith', 7, 1, 9);
     place('stalker', 8, 5, 13);
     place('eel', 10, 2);
     b.units.find((u) => u.id === 'husk').hp = 18;
@@ -812,8 +821,8 @@ function stageShot(name) {
     const target = b.units.find((u) => u.id === 'wraith');
     ui.forecastTarget = target;
     ui.forecast = forecast(b, laras, target);
-    ui.hint = 'Laras on the hill: blue = move, red = range 2–4, forecast vs the wraith in the pines.';
-    showBanner('YOUR TURN — Turn 2', 'Rout the tide-wraiths');
+    ui.hint = 'Laras on the hill: blue = move, red = range 2–4, forecast vs the tide-wraith.';
+    ui.banner = null; // screenshots show the board, not the phase banner
   } else if (name === 'forecast') {
     startCampaign();
     const b = ui.battle;
@@ -827,7 +836,7 @@ function stageShot(name) {
     const bimo = place('bimo', 7, 7, 22);
     place('sari', 5, 6);
     place('laras', 4, 7);
-    place('tejo', 8, 5, 12);
+    place('tejo', 7, 5, 12);
     const husk = place('husk', 8, 7, 11);
     place('stalker', 9, 5, 7);
     b.log = ['Tejo slipped past the stalker.', 'Bimo squares up to the Brine Husk.'];
@@ -837,7 +846,7 @@ function stageShot(name) {
     ui.confirmedTargetUid = husk.uid;
     setForecast(husk);
     ui.hint = 'Shield Slam forecast: damage, hit chance and the counter — before you commit.';
-    showBanner('YOUR TURN — Turn 3', 'Rout the tide-wraiths');
+    ui.banner = null;
   } else if (name === 'map3') {
     savedHeroes = {
       sari: { level: 3, xp: 10, hp: 24 }, bimo: { level: 3, xp: 20, hp: 33 },
@@ -860,15 +869,15 @@ function stageShot(name) {
     place('laras', 3, 6, 15);
     place('tejo', 6, 6, 17);
     const nara = place('nara', 7, 6);
-    place('captain', 5, 3, 26);
-    place('wraith', 6, 4, 8);
+    place('captain', 6, 4, 26);
+    const target = place('wraith', 6, 5, 8);
     b.log = ['The sunken bell tolls below the bridge.', 'Nara calls the storm down on the channel.'];
     selectHero(nara);
-    const target = b.units.find((u) => u.id === 'wraith');
-    ui.forecastTarget = target;
-    ui.forecast = forecast(b, nara, target, abilityOpts(nara));
+    beginTargeting('ability');
+    ui.confirmedTargetUid = target.uid;
+    setForecast(target);
     ui.hint = 'Map 3: drop the Drowned Captain. Nara\'s Chain Spark arcs to neighbours.';
-    showBanner('YOUR TURN — Turn 4', 'Defeat the Drowned Captain');
+    ui.banner = null;
   } else if (name === 'victory') {
     savedHeroes = {
       sari: { level: 4, xp: 0, hp: 27 }, bimo: { level: 4, xp: 0, hp: 36 },
@@ -884,6 +893,7 @@ function stageShot(name) {
     b.shotsFired = 21;
     b.shotsHit = 17;
     for (const foe of living(b, 'foe')) if (foe.boss) foe.hp = 0;
+    ui.banner = null;
     finishBattle('victory');
   }
   refreshActions();

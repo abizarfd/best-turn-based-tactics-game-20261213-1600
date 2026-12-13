@@ -2,7 +2,7 @@
 // Canvas 2D only, no image assets; every figure is a distinct silhouette.
 
 import { COLS, ROWS, TILE, BOARD_X, BOARD_Y, PANEL_X, TITLE, SUBTITLE, FEATURES, TERRAIN } from './config.js';
-import { tileChar, turnOrder, living } from './world.js';
+import { tileChar, turnOrder, living, reachableTiles, effectiveMaxRange } from './world.js';
 import { isMuted } from './audio.js';
 
 export const W = 1280;
@@ -307,6 +307,31 @@ function drawTerrain(ctx, battle, x, y, time) {
     ctx.fillStyle = 'rgba(255,255,255,0.07)';
     ctx.beginPath(); ctx.arc(sx, sy, 2.2, 0, Math.PI * 2); ctx.fill();
   }
+  if (ch === '.' || ch === 'L') {
+    ctx.strokeStyle = 'rgba(38,84,40,0.55)';
+    ctx.lineWidth = 2.2;
+    for (let i = 0; i < 4; i++) {
+      const gx = px + 9 + hash(x, y, i + 21) * (TILE - 18);
+      const gy = py + 16 + hash(y, x, i + 31) * (TILE - 22);
+      ctx.beginPath();
+      ctx.moveTo(gx, gy); ctx.lineTo(gx - 3.5, gy - 9);
+      ctx.moveTo(gx + 3, gy); ctx.lineTo(gx + 3.5, gy - 11);
+      ctx.moveTo(gx + 6, gy); ctx.lineTo(gx + 9.5, gy - 8);
+      ctx.stroke();
+    }
+    if (hash(x, y, 41) > 0.72) { // a shore flower or two
+      ctx.fillStyle = hash(x, y, 42) > 0.5 ? '#ffd6e8' : '#fff3b0';
+      const fx = px + 12 + hash(x, y, 43) * (TILE - 24);
+      const fy = py + 12 + hash(y, x, 44) * (TILE - 24);
+      for (let p = 0; p < 5; p++) {
+        ctx.beginPath();
+        ctx.arc(fx + Math.cos(p * 1.257) * 3.4, fy + Math.sin(p * 1.257) * 3.4, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#f2a541';
+      ctx.beginPath(); ctx.arc(fx, fy, 2.2, 0, Math.PI * 2); ctx.fill();
+    }
+  }
   if (ch === 'W') {
     ctx.strokeStyle = 'rgba(190,240,255,0.55)';
     ctx.lineWidth = 2.4;
@@ -424,14 +449,46 @@ function drawLighthouse(ctx, cx, baseY, s, time) {
   ctx.restore();
 }
 
+// Danger zone (V): every tile a living foe could move to and strike from
+// next enemy phase — the overlay careful captains check before ending a turn.
+function drawDangerZone(ctx, ui) {
+  if (!ui.showDanger) return;
+  const threatened = new Set();
+  for (const foe of living(ui.battle, 'foe')) {
+    if (foe.stunned) continue;
+    for (const tile of reachableTiles(ui.battle, foe).values()) {
+      const max = effectiveMaxRange(ui.battle, foe, tile);
+      for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+        const d = Math.abs(x - tile.x) + Math.abs(y - tile.y);
+        if (d >= foe.minRange && d <= max) threatened.add(x + ',' + y);
+      }
+    }
+  }
+  for (const entry of threatened) {
+    const [x, y] = entry.split(',').map(Number);
+    const px = tilePx(x), py = tilePy(y);
+    ctx.fillStyle = 'rgba(155,93,229,0.30)';
+    ctx.fillRect(px + 2, py + 2, TILE - 4, TILE - 4);
+    ctx.strokeStyle = 'rgba(216,180,254,0.55)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(px + 6, py + TILE - 6);
+    ctx.lineTo(px + TILE - 6, py + 6);
+    ctx.stroke();
+  }
+}
+
 function drawHighlights(ctx, ui) {
   const { battle } = ui;
   if (ui.reach && ui.mode !== 'target' && ui.mode !== 'heal' && ui.mode !== 'ability') {
     for (const tile of ui.reach.values()) {
       const px = tilePx(tile.x), py = tilePy(tile.y);
-      ctx.fillStyle = 'rgba(64,156,255,0.34)';
+      ctx.fillStyle = 'rgba(38,132,255,0.48)';
       ctx.fillRect(px + 2, py + 2, TILE - 4, TILE - 4);
-      ctx.fillStyle = 'rgba(210,235,255,0.85)';
+      ctx.strokeStyle = 'rgba(160,215,255,0.8)';
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(px + 2.5, py + 2.5, TILE - 5, TILE - 5);
+      ctx.fillStyle = 'rgba(235,248,255,0.95)';
       ctx.beginPath(); ctx.arc(px + TILE / 2, py + TILE / 2, 4, 0, Math.PI * 2); ctx.fill();
     }
   }
@@ -439,10 +496,10 @@ function drawHighlights(ctx, ui) {
     const color = ui.mode === 'heal' ? '87,204,94' : '239,71,111';
     for (const tile of ui.rangeTiles) {
       const px = tilePx(tile.x), py = tilePy(tile.y);
-      ctx.fillStyle = `rgba(${color},0.20)`;
+      ctx.fillStyle = `rgba(${color},0.10)`;
       ctx.fillRect(px + 2, py + 2, TILE - 4, TILE - 4);
-      ctx.strokeStyle = `rgba(${color},0.9)`;
-      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = `rgba(${color},0.95)`;
+      ctx.lineWidth = 3;
       ctx.strokeRect(px + 3, py + 3, TILE - 6, TILE - 6);
     }
   }
@@ -566,7 +623,7 @@ function drawTopBar(ctx, ui) {
   ctx.fillRect(0, 0, W, 76);
   ctx.fillStyle = '#f2a541';
   ctx.fillRect(0, 74, W, 2);
-  text(ctx, '🔦 ' + TITLE, 24, 26, 25, '#ffe9c4', 'left', 900);
+  text(ctx, '★ ' + TITLE, 24, 26, 25, '#ffe9c4', 'left', 900);
   text(ctx, ui.battle ? ui.battle.map.name : SUBTITLE, 24, 56, 16, '#9fd8cb', 'left', 600);
   if (ui.battle) {
     const b = ui.battle;
@@ -584,7 +641,7 @@ function drawTopBar(ctx, ui) {
   }
   text(ctx, isMuted() ? '🔇 M' : '🔊 M', 1150, 26, 17, '#dceef5', 'center', 700);
   text(ctx, '? Help (H)', 1150, 54, 15, '#9fd8cb', 'center', 600);
-  text(ctx, 'Esc pause', 1236, 40, 14, '#7d99a8', 'center', 600);
+  text(ctx, 'Esc pause', 1224, 40, 13.5, '#7d99a8', 'center', 600);
 }
 
 function drawTurnOrder(ctx, ui) {
@@ -648,11 +705,12 @@ function drawUnitCard(ctx, ui) {
   statChip(ctx, x + 232, y + 104, 'RANGE', range);
   statChip(ctx, x + 104, y + 128, 'DAMAGE', `${unit.damage}–${unit.damage + 2}`);
   statChip(ctx, x + 232, y + 128, isFoe ? 'SIDE' : 'XP', isFoe ? 'Tide-crew' : `${unit.xp}/${unit.level * 40}`);
-  if (!isFoe) {
+  const showingForecast = ui.forecast && ui.selectedUnit && ui.forecastTarget;
+  if (!showingForecast && !isFoe) {
     text(ctx, `★ ${unit.ability}${unit.cooldown > 0 ? ` (ready in ${unit.cooldown})` : ''}`,
       x + 16, y + 156, 16.5, unit.cooldown > 0 ? '#7d99a8' : '#ffd166', 'left', 800);
     wrapText(ctx, unit.abilityNote, x + 16, y + 178, PANEL_W - 32, 14.5, '#cfe4ec', 19);
-  } else {
+  } else if (!showingForecast) {
     wrapText(ctx, unit.blurb, x + 16, y + 162, PANEL_W - 32, 15, '#cfe4ec', 20);
   }
   if (ui.forecast && ui.selectedUnit && ui.forecastTarget) {
@@ -663,21 +721,22 @@ function drawUnitCard(ctx, ui) {
 function drawForecast(ctx, ui, x, y) {
   const f = ui.forecast;
   const attacker = ui.selectedUnit, defender = ui.forecastTarget;
-  const fy = y + 202 - 74;
-  roundRect(ctx, x + 10, fy, PANEL_W - 20, 66, 10);
+  const fy = y + 202 - 62;
+  roundRect(ctx, x + 10, fy, PANEL_W - 20, 54, 10);
   ctx.fillStyle = 'rgba(90,20,35,0.92)';
   ctx.fill();
   ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2; ctx.stroke();
   const verb = ui.mode === 'ability' ? attacker.ability : 'Attack';
-  text(ctx, `${verb}: ${attacker.name} → ${defender.name}`, x + 22, fy + 16, 16.5, '#ffe9c4', 'left', 900);
+  text(ctx, `${verb}: ${attacker.name} → ${defender.name}`, x + 22, fy + 13, 16, '#ffe9c4', 'left', 900);
   let line = `Hit ${f.hit}% · Damage ${f.dmgLow}–${f.dmgHigh}`;
   if (f.coverNote) line += ` (${f.coverNote})`;
-  if (f.kills) line += ' · LETHAL ☠';
-  text(ctx, line, x + 22, fy + 38, 16, '#ffffff', 'left', 700);
+  if (f.splash) line += ` · arcs ${f.splash} to neighbours`;
+  if (f.kills) line += ' · LETHAL';
+  text(ctx, line, x + 22, fy + 30, 15.5, '#ffffff', 'left', 700);
   const counterLine = f.counter
     ? `Counter: ${f.counterHit}% for ${f.counterDmg} — click foe again / Enter to strike`
     : 'No counterattack — click foe again / Enter to strike';
-  text(ctx, counterLine, x + 22, fy + 56, 14, '#ffb3c1', 'left', 600);
+  text(ctx, counterLine, x + 22, fy + 46, 13.5, '#ffb3c1', 'left', 600);
 }
 
 function drawButtons(ctx, ui) {
@@ -728,7 +787,7 @@ function drawHintBar(ctx, ui) {
   card(ctx, x, y, w, 60, 'rgba(10,22,36,0.9)');
   const hoverTile = ui.hover ?? ui.cursor;
   let line1 = ui.hint ?? '';
-  let line2 = 'Click hero → blue tile moves · red tile attacks · Tab next hero · E end turn · H help · M mute';
+  let line2 = 'Click hero → blue tile moves · red tile attacks · Tab next hero · E end turn · V danger zone · H help';
   if (hoverTile) {
     const ch = tileChar(ui.battle, hoverTile.x, hoverTile.y);
     const t = TERRAIN[ch];
@@ -861,6 +920,7 @@ function drawHelp(ctx, ui) {
     ['', 'Laras pierces cover. Tejo slips away after striking. Nara arcs lightning.'],
     ['', 'Abilities cool down for 3 turns. Kills earn XP; levels add HP and damage.'],
     ['KEYS', 'Arrows/WASD cursor · Enter confirm · Tab next hero · E end turn'],
+    ['', 'V danger zone: purple tiles are where foes can strike next phase.'],
     ['', 'Esc cancel / pause · H help · M mute. Mouse does everything too.'],
   ];
   let y = 142;
@@ -904,7 +964,7 @@ function drawOverlayScreen(ctx, ui) {
     // centre the wrapped block roughly by re-drawing is overkill; left is fine
   }
   if (info.stats) {
-    text(ctx, info.stats, cx, y + 16, 18, '#9fd8cb', 'center', 750);
+    wrapText(ctx, info.stats, cx - 300, y + 14, 600, 17.5, '#9fd8cb', 24, 750);
   }
   screenButtons(ctx, ui, cx, 470, 400);
 }
@@ -940,6 +1000,7 @@ export function draw(ctx, ui) {
       }
     }
   }
+  drawDangerZone(ctx, ui);
   drawHighlights(ctx, ui);
   drawUnits(ctx, ui);
   drawFloaters(ctx, ui);
